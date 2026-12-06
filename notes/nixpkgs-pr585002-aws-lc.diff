@@ -1,0 +1,20 @@
+diff --git a/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix b/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
+index 2d95bb672b7771..6959e739411141 100644
+--- a/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
++++ b/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
+@@ -18,6 +18,7 @@
+   fetchPnpmDeps,
+   pnpmConfigHook,
+ 
++  aws-lc,
+   glib,
+   kdePackages,
+   libayatana-appindicator,
+@@ -97,6 +98,7 @@ rustPlatform.buildRustPackage {
+   ];
+ 
+   buildInputs = [
++    aws-lc
+     libayatana-appindicator
+     libsoup_3
+     openssl

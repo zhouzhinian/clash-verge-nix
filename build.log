@@ -1,0 +1,127 @@
+these 9 derivations will be built:
+  /nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv
+  /nix/store/fcymi9xizk7kw4cz84zgz2f8kkhiscc6-clash-verge-service-ipc-2.7.7-vendor.drv
+  /nix/store/5a5pc1gh4cn7j7fnzf3wlw3n5dg31wf3-clash-verge-service-ipc-2.7.7.drv
+  /nix/store/sr952m007axrawjhl88zh48ypygdf0yq-source.drv
+  /nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv
+  /nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv
+  /nix/store/pyv9rc0z1c0017b2bry8c9wr6s8q5vfn-clash-verge-rev-unwrapped-2.5.10-vendor.drv
+  /nix/store/x4dh3zxbfn4x6gqx2ya3y746ycb9l2mm-clash-verge-rev-unwrapped-2.5.10.drv
+  /nix/store/p4svgjdbfb6szfbrfvkj0kfr7a40npzm-clash-verge-rev-2.5.10.drv
+building '/nix/store/sr952m007axrawjhl88zh48ypygdf0yq-source.drv'...
+building '/nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv'...
+building '/nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv'...
+building '/nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv'...
+error: Cannot build '/nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging
+       Last 25 log lines:
+       > Fetching https://static.crates.io/crates/windows-targets/0.52.6/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows-targets-0.52.6.tar.gz
+       > Fetching https://static.crates.io/crates/windows-threading/0.2.1/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows-threading-0.2.1.tar.gz
+       > Fetching https://static.crates.io/crates/windows_aarch64_gnullvm/0.52.6/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows_aarch64_gnullvm-0.52.6.tar.gz
+       > Fetching https://static.crates.io/crates/windows_aarch64_msvc/0.52.6/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows_aarch64_msvc-0.52.6.tar.gz
+       > Fetching https://static.crates.io/crates/windows_i686_gnu/0.52.6/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows_i686_gnu-0.52.6.tar.gz
+       > Fetching https://static.crates.io/crates/windows_i686_gnullvm/0.52.6/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/windows_i686_gnullvm-0.52.6.tar.gz
+       > Traceback (most recent call last):
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 613, in <module>
+       >     main()
+       >     ~~~~^^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 609, in main
+       >     subcommand_func()
+       >     ~~~~~~~~~~~~~~~^^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 594, in <lambda>
+       >     "create-vendor-staging": lambda: create_vendor_staging(
+       >                                      ~~~~~~~~~~~~~~~~~~~~~^
+       >         lockfile_path=Path(sys.argv[2]),
+       >         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       >         out_dir=Path(sys.argv[3])
+       >         ^^^^^^^^^^^^^^^^^^^^^^^^^
+       >     ),
+       >     ^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 377, in create_vendor_staging
+       >     raise Exception(f"Failed to download tarball: {e}")
+       > Exception: Failed to download tarball: HTTPSConnectionPool(host='static.crates.io', port=443): Read timed out.
+       For full logs, run:
+         nix log /nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv
+error: Cannot build '/nix/store/fcymi9xizk7kw4cz84zgz2f8kkhiscc6-clash-verge-service-ipc-2.7.7-vendor.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/jskl9yh49fk15kv5djhx30zf65wkab14-clash-verge-service-ipc-2.7.7-vendor
+error: Cannot build '/nix/store/5a5pc1gh4cn7j7fnzf3wlw3n5dg31wf3-clash-verge-service-ipc-2.7.7.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/yq29waz2729cgaclmj4d2icnvrszjlfh-clash-verge-service-ipc-2.7.7
+error: Cannot build '/nix/store/p4svgjdbfb6szfbrfvkj0kfr7a40npzm-clash-verge-rev-2.5.10.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/wzxiv1009sw8mzw270m5qcih8v7lm07v-clash-verge-rev-2.5.10
+these 8 derivations will be built:
+  /nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv
+  /nix/store/fcymi9xizk7kw4cz84zgz2f8kkhiscc6-clash-verge-service-ipc-2.7.7-vendor.drv
+  /nix/store/5a5pc1gh4cn7j7fnzf3wlw3n5dg31wf3-clash-verge-service-ipc-2.7.7.drv
+  /nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv
+  /nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv
+  /nix/store/pyv9rc0z1c0017b2bry8c9wr6s8q5vfn-clash-verge-rev-unwrapped-2.5.10-vendor.drv
+  /nix/store/x4dh3zxbfn4x6gqx2ya3y746ycb9l2mm-clash-verge-rev-unwrapped-2.5.10.drv
+  /nix/store/p4svgjdbfb6szfbrfvkj0kfr7a40npzm-clash-verge-rev-2.5.10.drv
+building '/nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv'...
+building '/nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv'...
+building '/nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv'...
+error: Cannot build '/nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging
+       Last 25 log lines:
+       > Fetching https://static.crates.io/crates/zerofrom/0.1.8/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zerofrom-0.1.8.tar.gz
+       > Fetching https://static.crates.io/crates/zerofrom-derive/0.1.7/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zerofrom-derive-0.1.7.tar.gz
+       > Fetching https://static.crates.io/crates/zerotrie/0.2.5/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zerotrie-0.2.5.tar.gz
+       > Fetching https://static.crates.io/crates/zerovec/0.11.7/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zerovec-0.11.7.tar.gz
+       > Fetching https://static.crates.io/crates/zerovec-derive/0.11.5/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zerovec-derive-0.11.5.tar.gz
+       > Fetching https://static.crates.io/crates/zmij/1.0.23/download -> /nix/store/1k30cv4sn4jg7d5qzga9q7r9isn0wvxp-clash-verge-service-ipc-2.7.7-vendor-staging/tarballs/zmij-1.0.23.tar.gz
+       > Traceback (most recent call last):
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 613, in <module>
+       >     main()
+       >     ~~~~^^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 609, in main
+       >     subcommand_func()
+       >     ~~~~~~~~~~~~~~~^^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 594, in <lambda>
+       >     "create-vendor-staging": lambda: create_vendor_staging(
+       >                                      ~~~~~~~~~~~~~~~~~~~~~^
+       >         lockfile_path=Path(sys.argv[2]),
+       >         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       >         out_dir=Path(sys.argv[3])
+       >         ^^^^^^^^^^^^^^^^^^^^^^^^^
+       >     ),
+       >     ^
+       >   File "/nix/store/10gjndci0c3hbxi6a6zaw2jjs5mdaxr7-fetch-cargo-vendor-util/bin/fetch-cargo-vendor-util", line 377, in create_vendor_staging
+       >     raise Exception(f"Failed to download tarball: {e}")
+       > Exception: Failed to download tarball: HTTPSConnectionPool(host='static.crates.io', port=443): Read timed out.
+       For full logs, run:
+         nix log /nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv
+error: Cannot build '/nix/store/fcymi9xizk7kw4cz84zgz2f8kkhiscc6-clash-verge-service-ipc-2.7.7-vendor.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/jskl9yh49fk15kv5djhx30zf65wkab14-clash-verge-service-ipc-2.7.7-vendor
+error: Cannot build '/nix/store/5a5pc1gh4cn7j7fnzf3wlw3n5dg31wf3-clash-verge-service-ipc-2.7.7.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/yq29waz2729cgaclmj4d2icnvrszjlfh-clash-verge-service-ipc-2.7.7
+error: Cannot build '/nix/store/p4svgjdbfb6szfbrfvkj0kfr7a40npzm-clash-verge-rev-2.5.10.drv'.
+       Reason: 1 dependency failed.
+       Output paths:
+         /nix/store/wzxiv1009sw8mzw270m5qcih8v7lm07v-clash-verge-rev-2.5.10
+these 8 derivations will be built:
+  /nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv
+  /nix/store/fcymi9xizk7kw4cz84zgz2f8kkhiscc6-clash-verge-service-ipc-2.7.7-vendor.drv
+  /nix/store/5a5pc1gh4cn7j7fnzf3wlw3n5dg31wf3-clash-verge-service-ipc-2.7.7.drv
+  /nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv
+  /nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv
+  /nix/store/pyv9rc0z1c0017b2bry8c9wr6s8q5vfn-clash-verge-rev-unwrapped-2.5.10-vendor.drv
+  /nix/store/x4dh3zxbfn4x6gqx2ya3y746ycb9l2mm-clash-verge-rev-unwrapped-2.5.10.drv
+  /nix/store/p4svgjdbfb6szfbrfvkj0kfr7a40npzm-clash-verge-rev-2.5.10.drv
+building '/nix/store/alvnjayd87m38mn6055x56hmagh591ap-clash-verge-rev-pnpm-deps.drv'...
+building '/nix/store/qil650mmw05bngcfbf5k261zkjkwb8mb-clash-verge-rev-unwrapped-2.5.10-vendor-staging.drv'...
+building '/nix/store/w87bm2jq4wwf3akqz0yhj7saz1ba8vm1-clash-verge-service-ipc-2.7.7-vendor-staging.drv'...
+shutting down[K

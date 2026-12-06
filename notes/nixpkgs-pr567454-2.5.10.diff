@@ -1,0 +1,646 @@
+diff --git a/nixos/modules/programs/clash-verge.nix b/nixos/modules/programs/clash-verge.nix
+index 511599efc9ac1b..2bf3504f17fec0 100644
+--- a/nixos/modules/programs/clash-verge.nix
++++ b/nixos/modules/programs/clash-verge.nix
+@@ -36,7 +36,8 @@
+       example = "wheel";
+       default = "users";
+       description = ''
+-        The group to grant access to clash-verge-rev's service socket.
++        The group to grant access to clash-verge-rev's service socket
++        and shared core execution lock.
+ 
+         For better security, you should set a group that only contains
+         users who need to access clash-verge-rev's service socket.
+@@ -83,7 +84,14 @@
+ 
+       networking.firewall.checkReversePath = lib.mkIf cfg.tunMode (lib.mkDefault "loose");
+ 
+-      systemd.services.clash-verge = lib.mkIf cfg.serviceMode {
++      # The execution lock must also exist while only a Sidecar is running.
++      systemd.tmpfiles.rules = [
++        "d /run/clash-verge-service 0755 root root -"
++        "f /run/clash-verge-service/core-execution.lock 0660 root ${cfg.group} -"
++      ];
++
++      # The client checks for the upstream clash-verge-service.service unit by name.
++      systemd.services.clash-verge-service = lib.mkIf cfg.serviceMode {
+         enable = true;
+         description = "Clash Verge Service Mode";
+         serviceConfig = {
+@@ -91,6 +99,8 @@
+           Restart = "on-failure";
+           Group = cfg.group;
+           ProtectSystem = "strict";
++          # tmpfiles keeps the shared lock available independently of this service.
++          ReadWritePaths = [ "/run/clash-verge-service" ];
+           NoNewPrivileges = true;
+           ProtectHostname = true;
+           ProtectProc = "invisible";
+@@ -104,7 +114,6 @@
+           ProtectControlGroups = true;
+           LockPersonality = true;
+           RestrictRealtime = true;
+-          RuntimeDirectory = "clash-verge-rev";
+           StateDirectory = "clash-verge-service";
+           ProtectClock = true;
+           MemoryDenyWriteExecute = true;
+@@ -114,10 +123,13 @@
+             "AF_INET AF_INET6 AF_NETLINK AF_PACKET AF_UNIX"
+           ];
+           CapabilityBoundingSet = [
+-            "CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID CAP_CHOWN CAP_MKNOD"
++            "CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID CAP_CHOWN CAP_MKNOD"
+           ];
+           SystemCallFilter = [
+-            "~@aio @chown @clock @cpu-emulation @debug @keyring @memlock @module @mount @obsolete @pkey @privileged @raw-io @reboot @sandbox @setuid @swap @timer"
++            # @privileged includes @chown; the service needs fchown/lchown to
++            # hand per-user IPC sockets over to their owners.
++            "~@aio @clock @cpu-emulation @debug @keyring @memlock @module @mount @obsolete @pkey @privileged @raw-io @reboot @sandbox @setuid @swap @timer"
++            "@chown"
+           ];
+           SystemCallErrorNumber = "EPERM";
+         };
+diff --git a/pkgs/by-name/cl/clash-verge-rev/package.nix b/pkgs/by-name/cl/clash-verge-rev/package.nix
+index 9878f4a1f8dcb4..a171998df42edb 100644
+--- a/pkgs/by-name/cl/clash-verge-rev/package.nix
++++ b/pkgs/by-name/cl/clash-verge-rev/package.nix
+@@ -3,23 +3,24 @@
+   mihomo,
+   callPackage,
+   fetchFromGitHub,
++  dbip-asn-lite,
+   dbip-country-lite,
+   stdenv,
+   wrapGAppsHook3,
+   v2ray-geoip,
+-  v2ray-domain-list-community,
++  v2ray-rules-dat,
+   libsoup_3,
+ }:
+ let
+   pname = "clash-verge-rev";
+   # Please keep service version in sync
+-  version = "2.5.2";
++  version = "2.5.10";
+ 
+   src = fetchFromGitHub {
+     owner = "clash-verge-rev";
+     repo = "clash-verge-rev";
+     tag = "v${version}";
+-    hash = "sha256-5Txjuzq91D+FfBHaXenES4eprIdIKHUFMOKtrHSdbw4=";
++    hash = "sha256-H9thwAL/o2njnXai+KwbuuDV9ngInTphwgConpA5we8=";
+   };
+ 
+   cargoPatches = [
+@@ -29,12 +30,13 @@ let
+     ./update-webpki.patch
+   ];
+ 
+-  pnpm-hash = "sha256-AS07hD3QqPJDLLUvNgArtXpH54ek14PmEjevP1WxTHs=";
+-  vendor-hash = "sha256-SrBrMcAJ9bboFytioXXSQmKYytyHo7qOl98NmsEn7VA=";
++  pnpm-hash = "sha256-rvTs8Qsohg+SGrG7DLjDHxQ0+OSuTjaPNWXAiMIpPc4=";
++  vendor-hash = "sha256-gv8sp5lkZyRBc/NdiGDfQsyTk8zz4+j1f/YN3Vspsxs=";
+ 
+   service = callPackage ./service.nix {
+     inherit
+       meta
++      mihomo
+       ;
+   };
+ 
+@@ -84,12 +86,11 @@ stdenv.mkDerivation {
+     mkdir -p $out/{bin,share,lib/Clash\ Verge/resources}
+     cp -r ${unwrapped}/share/* $out/share
+     cp -r ${unwrapped}/bin/clash-verge $out/bin/clash-verge
+-    # This can't be symbol linked. It will find mihomo in its runtime path
+-    cp ${service}/bin/clash-verge-service $out/bin/clash-verge-service
+-    ln -s ${mihomo}/bin/mihomo $out/bin/verge-mihomo
+-    # people who want to use alpha build show override mihomo themselves. The alpha core entry was removed in clash-verge.
++    ln -s ${service}/bin/clash-verge-service $out/bin/clash-verge-service
++    ln -s ${lib.getExe mihomo} $out/bin/verge-mihomo
+     ln -s ${v2ray-geoip}/share/v2ray/geoip.dat $out/lib/Clash\ Verge/resources/geoip.dat
+-    ln -s ${v2ray-domain-list-community}/share/v2ray/geosite.dat $out/lib/Clash\ Verge/resources/geosite.dat
++    ln -s ${v2ray-rules-dat}/share/v2ray/geosite.dat $out/lib/Clash\ Verge/resources/geosite.dat
++    ln -s ${dbip-asn-lite.mmdb} $out/lib/Clash\ Verge/resources/ASN.mmdb
+     ln -s ${dbip-country-lite.mmdb} $out/lib/Clash\ Verge/resources/Country.mmdb
+ 
+     runHook postInstall
+diff --git a/pkgs/by-name/cl/clash-verge-rev/patch-execution-lock.patch b/pkgs/by-name/cl/clash-verge-rev/patch-execution-lock.patch
+new file mode 100644
+index 00000000000000..1e5ea5f6d8b124
+--- /dev/null
++++ b/pkgs/by-name/cl/clash-verge-rev/patch-execution-lock.patch
+@@ -0,0 +1,25 @@
++diff --git a/src/execution.rs b/src/execution.rs
++--- a/src/execution.rs
+++++ b/src/execution.rs
++@@ -148,7 +148,9 @@ fn process_has_exited(pid: u32) -> bool {
++ }
++ 
++ fn coordination_path() -> Result<PathBuf> {
++-    #[cfg(unix)]
+++    #[cfg(all(target_os = "linux", not(feature = "test")))]
+++    let root = PathBuf::from("/run/clash-verge-service");
+++    #[cfg(all(unix, any(not(target_os = "linux"), feature = "test")))]
++     let root = PathBuf::from("/tmp");
++     #[cfg(windows)]
++     let root = {
++@@ -164,7 +166,9 @@ fn coordination_path() -> Result<PathBuf> {
++     // Both channels may keep idle helpers, but core execution is shared.
++     #[cfg(feature = "test")]
++     let name = "clash-verge-service.core-execution-test.lock";
++-    #[cfg(not(feature = "test"))]
+++    #[cfg(all(target_os = "linux", not(feature = "test")))]
+++    let name = "core-execution.lock";
+++    #[cfg(all(not(target_os = "linux"), not(feature = "test")))]
++     let name = "clash-verge-service.core-execution.lock";
++     Ok(root.join(name))
++ }
+diff --git a/pkgs/by-name/cl/clash-verge-rev/patch-packaged-core.patch b/pkgs/by-name/cl/clash-verge-rev/patch-packaged-core.patch
+new file mode 100644
+index 00000000000000..547fe6e783538c
+--- /dev/null
++++ b/pkgs/by-name/cl/clash-verge-rev/patch-packaged-core.patch
+@@ -0,0 +1,106 @@
++diff --git a/src/core/installation.rs b/src/core/installation.rs
++index 9362e89..072a949 100644
++--- a/src/core/installation.rs
+++++ b/src/core/installation.rs
++@@ -61,3 +60,0 @@ fn inspect_core(directory: &Path, required: &CoreRequirement) -> CoreAvailabilit
++-    if matches!(std::fs::symlink_metadata(&requested), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
++-        return CoreAvailability::Missing;
++-    }
++@@ -65 +62 @@ fn inspect_core(directory: &Path, required: &CoreRequirement) -> CoreAvailabilit
++-        let approved = approved_core_copy(directory, &requested)?;
+++        let approved = crate::core::runtime_generation::packaged_core(&requested)?;
++diff --git a/src/core/runtime_generation/assets.rs b/src/core/runtime_generation/assets.rs
++index 4b879b4..8d7d1e3 100644
++--- a/src/core/runtime_generation/assets.rs
+++++ b/src/core/runtime_generation/assets.rs
++@@ -405,3 +404,0 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
++-    let source = std::fs::canonicalize(client_path)
++-        .map_err(|error| invalid_asset(format!("failed to canonicalize core: {error}")))?;
++-    let requested = canonical_regular_file(&source, "core")?;
++@@ -409,0 +407,3 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+++        let source = std::fs::canonicalize(client_path)
+++            .map_err(|error| invalid_asset(format!("failed to canonicalize core: {error}")))?;
+++        let requested = canonical_regular_file(&source, "core")?;
++@@ -415,7 +415 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
++-    let executable = approved_core_copy(
++-        &crate::core::paths::service_paths()
++-            .map_err(|error| untrusted(error.to_string()))?
++-            .core_dir(),
++-        // The installer stages symlinked cores under the original name, not the target name.
++-        client_path,
++-    )?;
+++    let executable = packaged_core(client_path)?;
++@@ -424 +418,20 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
++-    Ok(ResolvedCore { requested, executable })
+++    Ok(ResolvedCore {
+++        requested: executable.clone(),
+++        executable,
+++    })
+++}
+++
+++/// Resolves the supported core name to the immutable executable selected by the packager.
+++pub(crate) fn packaged_core(requested: &Path) -> Result<PathBuf, ServiceError> {
+++    // The manager validates the approved executable again before spawning it.
+++    if requested == Path::new("@mihomo@") {
+++        return canonical_regular_file(requested, "packaged core");
+++    }
+++    let Some(name) = requested.file_name() else {
+++        return Err(untrusted("core path has no file name"));
+++    };
+++    // Saved paths can name an older store entry, including one already collected by Nix.
+++    if name != std::ffi::OsStr::new("verge-mihomo") && name != std::ffi::OsStr::new("mihomo") {
+++        return Err(untrusted(format!("unsupported core name {name:?}")));
+++    }
+++    canonical_regular_file(Path::new("@mihomo@"), "packaged core")
++diff --git a/src/core/runtime_generation/mod.rs b/src/core/runtime_generation/mod.rs
++index 1b35df7..445f298 100644
++--- a/src/core/runtime_generation/mod.rs
+++++ b/src/core/runtime_generation/mod.rs
++@@ -9 +9 @@ mod staging;
++-pub(crate) use assets::{PreparedRuntime, approved_core_copy, prepare_runtime, validate_core_path};
+++pub(crate) use assets::{PreparedRuntime, approved_core_copy, packaged_core, prepare_runtime, validate_core_path};
++diff --git a/src/core/trusted_core_location.rs b/src/core/trusted_core_location.rs
++index 1b2b52f..c3a0c42 100644
++--- a/src/core/trusted_core_location.rs
+++++ b/src/core/trusted_core_location.rs
++@@ -93 +93,6 @@ fn require_root_owned_chain(canonical: &Path, stop_after: Option<&Path>) -> Resu
++-        if metadata.mode() & 0o022 != 0 {
+++        // Nix permits builders to add store entries, but the sticky bit prevents
+++        // them from replacing the root-owned entry containing the packaged core.
+++        let protected_nix_store = component == Path::new("/nix/store")
+++            && metadata.mode() & 0o1000 != 0
+++            && metadata.mode() & 0o002 == 0;
+++        if metadata.mode() & 0o022 != 0 && !protected_nix_store {
++diff --git a/tests/test_owner_lifecycle.rs b/tests/test_owner_lifecycle.rs
++index ff1646b..624129e 100644
++--- a/tests/test_owner_lifecycle.rs
+++++ b/tests/test_owner_lifecycle.rs
++@@ -122,15 +122,7 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
++-    let name = format!("verge-mihomo-alpha{}", std::env::consts::EXE_SUFFIX);
++-    let directory = clash_verge_service_ipc::service_paths()?.core_dir();
++-    std::fs::create_dir_all(&directory)?;
++-    let core = directory.join(&name);
++-    let previous = std::fs::read(&core).ok();
++-    if core.exists() {
++-        std::fs::remove_file(&core)?;
++-    }
++-    let mut requirement = CoreRequirement { name, sha256: None };
++-    assert_eq!(
++-        inspect_installation(&[requirement.clone()]).await?.cores[0].availability,
++-        CoreAvailability::Missing
++-    );
++-    std::fs::write(&core, b"abc")?;
++-    requirement.sha256 = Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into());
+++    let name = format!("verge-mihomo{}", std::env::consts::EXE_SUFFIX);
+++    let mut requirement = CoreRequirement {
+++        name,
+++        sha256: Some(clash_verge_service_ipc::management::sha256_file(std::path::Path::new(
+++            "@mihomo@",
+++        ))?),
+++    };
++@@ -144,5 +135,0 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
++-    if let Some(previous) = previous {
++-        std::fs::write(&core, previous)?;
++-    } else {
++-        std::fs::remove_file(&core)?;
++-    }
+diff --git a/pkgs/by-name/cl/clash-verge-rev/patch-service-directory.patch b/pkgs/by-name/cl/clash-verge-rev/patch-service-directory.patch
+deleted file mode 100644
+index 8b9aa2962a234b..00000000000000
+--- a/pkgs/by-name/cl/clash-verge-rev/patch-service-directory.patch
++++ /dev/null
+@@ -1,65 +0,0 @@
+-diff --git a/src/core/server.rs b/src/core/server.rs
+-index 0098b20..db189e2 100644
+---- a/src/core/server.rs
+-+++ b/src/core/server.rs
+-@@ -73,7 +73,7 @@ pub async fn run_ipc_server() -> Result<JoinHandle<Result<()>>> {
+-                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+-             }
+-             if socket_ready {
+--                fs::set_permissions(paths.ipc_path(), Permissions::from_mode(0o777)).await?;
+-+                fs::set_permissions(paths.ipc_path(), Permissions::from_mode(0o660)).await?;
+-             } else {
+-                 warn!(
+-                     "IPC socket {:?} did not appear before permission update timeout",
+-@@ -298,19 +298,9 @@ fn ensure_ipc_dir(dir: &std::path::Path) -> std::io::Result<()> {
+-         return Err(std::io::Error::last_os_error());
+-     }
+-
+--    let gid = resolve_ipc_dir_gid();
+--    // 以 root 运行(生产/launchd)时强制属主为 root:若攻击者预置 `/tmp/verge` 为其拥有的
+--    // 真实目录,必须夺回属主,否则其以 owner 身份保留对目录(及内部 socket)的管理权。
+--    // 非 root(测试/开发)既无权设 root 属主也无攻击面,跳过 chown,仅设权限位。
+--    // chown/chmod 失败即 fatal;`&&`/`||` 短路使 `last_os_error()` 为失败 syscall 的 errno。
+--    let chown_ok =
+--        unsafe { platform_lib::geteuid() } != 0 || unsafe { platform_lib::fchown(fd, 0, gid) } == 0;
+--    let ok = chown_ok && unsafe { platform_lib::fchmod(fd, 0o2770 as platform_lib::mode_t) } == 0;
+--    let result = if ok {
+--        Ok(())
+--    } else {
+--        Err(std::io::Error::last_os_error())
+--    };
+-+    // The NixOS module's RuntimeDirectory owns the directory access policy.
+-+    // Opening it with O_NOFOLLOW above still validates that it is not a symlink.
+-+    let result: std::io::Result<()> = Ok(());
+-     unsafe {
+-         platform_lib::close(fd);
+-     }
+-@@ -414,14 +404,9 @@ pub fn spawn_socket_dir_watchdog() {
+-                 continue;
+-             }
+-
+--            // 目录已存在：组属可能过期(开机落 staff、之后控制台用户主组不同)，或被替换为
+--            // symlink/文件。用 lstat(no-follow)判断，必要时经 ensure_ipc_dir 安全收敛
+--            // (issue #7333 开机竞态尾部 + /tmp symlink 防护)。一致则跳过，避免抖动。
+--            use std::os::unix::fs::MetadataExt;
+--            let needs_fix = match std::fs::symlink_metadata(dir) {
+--                Ok(meta) if meta.file_type().is_dir() => meta.gid() != resolve_ipc_dir_gid(),
+--                _ => true,
+--            };
+-+            // RuntimeDirectory owns group and mode; only reject a replaced path.
+-+            let needs_fix =
+-+                !matches!(std::fs::symlink_metadata(dir), Ok(meta) if meta.file_type().is_dir());
+-             if needs_fix && let Err(e) = ensure_ipc_dir(dir) {
+-                 warn!("Failed to re-apply ownership on {:?}: {}", dir, e);
+-             }
+-diff --git a/src/lib.rs b/src/lib.rs
+-index a21f89b..81175fc 100644
+---- a/src/lib.rs
+-+++ b/src/lib.rs
+-@@ -24,6 +24,6 @@ pub use client::*;
+-
+- #[cfg(all(unix, not(feature = "test")))]
+--pub static IPC_PATH: &str = "/tmp/verge/clash-verge-service.sock";
+-+pub static IPC_PATH: &str = "/run/clash-verge-rev/service.sock";
+- #[cfg(all(windows, not(feature = "test")))]
+- pub static IPC_PATH: &str = r"\\.\pipe\clash-verge-service";
+diff --git a/pkgs/by-name/cl/clash-verge-rev/patch-systemd-runtime-dir.patch b/pkgs/by-name/cl/clash-verge-rev/patch-systemd-runtime-dir.patch
+new file mode 100644
+index 00000000000000..dae4d338b79f3d
+--- /dev/null
++++ b/pkgs/by-name/cl/clash-verge-rev/patch-systemd-runtime-dir.patch
+@@ -0,0 +1,36 @@
++diff --git a/src/core/server.rs b/src/core/server.rs
++index 81890b8..a9a931b 100644
++--- a/src/core/server.rs
+++++ b/src/core/server.rs
++@@ -463,2 +463,7 @@ fn ensure_control_runtime_dir(dir: &std::path::Path) -> std::io::Result<()> {
++-    crate::core::unix_security::ensure_service_directory(dir, 0o755)
++-        .map_err(|error| std::io::Error::other(error.to_string()))
+++    use std::os::unix::fs::OpenOptionsExt;
+++
+++    let _directory = std::fs::OpenOptions::new()
+++        .read(true)
+++        .custom_flags(platform_lib::O_DIRECTORY | platform_lib::O_NOFOLLOW | platform_lib::O_CLOEXEC)
+++        .open(dir)?;
+++    Ok(())
++@@ -530 +535 @@ fn create_ipc_server() -> Result<IpcHttpServer> {
++-        use platform_lib::{S_IRGRP, S_IROTH, S_IRUSR, S_IWGRP, S_IWOTH, S_IWUSR, mode_t};
+++        use platform_lib::{S_IRGRP, S_IRUSR, S_IWGRP, S_IWUSR, mode_t};
++@@ -532 +537 @@ fn create_ipc_server() -> Result<IpcHttpServer> {
++-        let mode: mode_t = platform_lib::mode_t::from(S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH);
+++        let mode: mode_t = platform_lib::mode_t::from(S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
++diff --git a/tests/common/mod.rs b/tests/common/mod.rs
++index 46348ec..60b1dde 100644
++--- a/tests/common/mod.rs
+++++ b/tests/common/mod.rs
++@@ -24,0 +25,4 @@ pub async fn start_server() -> Result<tokio::task::JoinHandle<kode_bridge::Resul
+++    #[cfg(unix)]
+++    if let Some(parent) = std::path::Path::new(clash_verge_service_ipc::IPC_PATH).parent() {
+++        std::fs::create_dir_all(parent)?;
+++    }
++diff --git a/tests/test_start_and_parse.rs b/tests/test_start_and_parse.rs
++index 61ac041..b86f827 100644
++--- a/tests/test_start_and_parse.rs
+++++ b/tests/test_start_and_parse.rs
++@@ -42 +42 @@ async fn running_server_reports_its_protocol_and_status() -> Result<()> {
++-        assert_eq!(std::fs::metadata(socket)?.permissions().mode() & 0o777, 0o666);
+++        assert_eq!(std::fs::metadata(socket)?.permissions().mode() & 0o777, 0o660);
+diff --git a/pkgs/by-name/cl/clash-verge-rev/service.nix b/pkgs/by-name/cl/clash-verge-rev/service.nix
+index bd9c3b776f67cc..d007ff52d02cb0 100644
+--- a/pkgs/by-name/cl/clash-verge-rev/service.nix
++++ b/pkgs/by-name/cl/clash-verge-rev/service.nix
+@@ -1,29 +1,36 @@
+ {
++  lib,
+   rustPlatform,
+   fetchFromGitHub,
+   meta,
++  mihomo,
+   procps,
++  replaceVars,
+ }:
+ 
+ rustPlatform.buildRustPackage (finalAttrs: {
+   pname = "clash-verge-service-ipc";
+-  version = "2.3.3";
++  version = "2.7.7";
+ 
+   src = fetchFromGitHub {
+     owner = "clash-verge-rev";
+     repo = "clash-verge-service-ipc";
+     tag = "v${finalAttrs.version}";
+-    hash = "sha256-/kr0C+4bhal7DqKudtZvhPYUyn6xbxQw57g6ieJV64w=";
++    hash = "sha256-2mkvc3VCozp/rpIYmb6QnAfsvJ7M97gEbT12bXFUVk4=";
+   };
+ 
+   patches = [
+-    # Let the NixOS module's RuntimeDirectory/Group own socket access policy.
+-    # Upstream defaults target installer-managed /tmp paths and broad fallback
+-    # permissions, which do not fit the hardened systemd service.
+-    ./patch-service-directory.patch
++    ./patch-execution-lock.patch
++    # Use the mihomo selected at package build time instead of the core copy
++    # that upstream expects a privileged installer to stage under /var/lib.
++    (replaceVars ./patch-packaged-core.patch {
++      mihomo = lib.getExe mihomo;
++    })
++    # Let systemd's RuntimeDirectory and Group own the IPC socket access policy.
++    ./patch-systemd-runtime-dir.patch
+   ];
+ 
+-  cargoHash = "sha256-2/lFfhP2414iiH+zG2TvNy6uaCzDldoo7sIfhKrQaFg=";
++  cargoHash = "sha256-RhltLzbWX4K1nAGn9W808yoUF2qwCQPqZg2k5v9Ceag=";
+ 
+   buildFeatures = [
+     "standalone"
+diff --git a/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix b/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
+index 2d95bb672b7771..bfb40d0e96aad5 100644
+--- a/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
++++ b/pkgs/by-name/cl/clash-verge-rev/unwrapped.nix
+@@ -10,18 +10,19 @@
+ 
+   rustPlatform,
+   cargo-tauri,
++  autoPatchelfHook,
+   jq,
+   moreutils,
+   nodejs,
+   pkg-config,
+-  pnpm_11,
++  pnpm_12,
+   fetchPnpmDeps,
+   pnpmConfigHook,
++  stdenv,
+ 
+   glib,
+   kdePackages,
+   libayatana-appindicator,
+-  libsForQt5,
+   libsoup_3,
+   openssl,
+   webkitgtk_4_1,
+@@ -43,7 +44,7 @@ rustPlatform.buildRustPackage {
+       version
+       src
+       ;
+-    pnpm = pnpm_11;
++    pnpm = pnpm_12;
+     fetcherVersion = 4;
+     hash = pnpm-hash;
+   };
+@@ -57,13 +58,7 @@ rustPlatform.buildRustPackage {
+     # If you need a newer version, you can override the mihomo input of the wrapped package
+     sed -i -e '/Mihomo Alpha/d' ./src/components/setting/mods/clash-core-viewer.tsx
+ 
+-    # Set service.sock path
+-    substituteInPlace $cargoDepsCopy/*/clash_verge_service_ipc-*/src/lib.rs \
+-      --replace-fail "/tmp/verge/clash-verge-service.sock" "/run/clash-verge-rev/service.sock"
+-    # Set verge-mihomo.sock path
+-    substituteInPlace src-tauri/src/utils/dirs.rs \
+-      --replace-fail 'once("/tmp")' 'once(&std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| std::env::var("UID").map(|uid| format!("/run/user/{}", uid)).unwrap_or_else(|_| "/tmp".to_string())))' \
+-      --replace-fail 'join("verge")' 'join("clash-verge-rev")'
++    patch -d $cargoDepsCopy/*/clash_verge_service_ipc-* -p1 < ${./patch-execution-lock.patch}
+ 
+     substituteInPlace $cargoDepsCopy/*/libappindicator-sys-*/src/lib.rs \
+       --replace-fail "libayatana-appindicator3.so.1" "${libayatana-appindicator}/lib/libayatana-appindicator3.so.1"
+@@ -86,23 +81,35 @@ rustPlatform.buildRustPackage {
+     jq 'del(.bundle.externalBin)' src-tauri/tauri.linux.conf.json | sponge src-tauri/tauri.linux.conf.json
+   '';
+ 
++  preBuild = ''
++    # tsrs ships a prebuilt binary which still has the traditional Linux
++    # interpreter path baked in, so patch it before it is executed by the
++    # web build.
++    autoPatchelf node_modules/.pnpm/@tsrs+linux-*
++  '';
++
+   nativeBuildInputs = [
++    autoPatchelfHook
+     cargo-tauri.hook
+     jq
+     moreutils
+     nodejs
+     pkg-config
+     pnpmConfigHook
+-    pnpm_11
++    pnpm_12
+   ];
+ 
+   buildInputs = [
+     libayatana-appindicator
+     libsoup_3
+     openssl
++    stdenv.cc.cc.lib
+     webkitgtk_4_1
+   ];
+ 
++  # Skip the output scan; tsrs is patched explicitly in preBuild.
++  dontAutoPatchelf = true;
++
+   # make sure the .desktop file name does not contain whitespace,
+   # so that the service can register it as an auto-start item
+   postInstall = ''
+diff --git a/pkgs/by-name/cl/clash-verge-rev/update-webpki.patch b/pkgs/by-name/cl/clash-verge-rev/update-webpki.patch
+index 6b003fbb3673fd..b4da069d6ac521 100644
+--- a/pkgs/by-name/cl/clash-verge-rev/update-webpki.patch
++++ b/pkgs/by-name/cl/clash-verge-rev/update-webpki.patch
+@@ -1,32 +1,33 @@
+ diff --git a/Cargo.lock b/Cargo.lock
+-index 4b817ca..5d73d46 100644
+ --- a/Cargo.lock
+ +++ b/Cargo.lock
+-@@ -382,9 +382,9 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
++@@ -394,9 +394,9 @@
+  
+  [[package]]
+  name = "aws-lc-rs"
+--version = "1.17.1"
++-version = "1.18.1"
++-source = "registry+https://github.com/rust-lang/crates.io-index"
++-checksum = "b281d307588d634de920874890732659e2e7672f72b5e10e81badc1a8a83621e"
+ +version = "1.18.2"
+- source = "registry+https://github.com/rust-lang/crates.io-index"
+--checksum = "4342d8937fc7e5dd9b1c60292261c0670c882a2cd1719cfc11b1af41731e32ad"
+++source = "registry+https://github.com/rust-lang/crates.io-index"
+ +checksum = "faac5829c2b74c28f830747e7818ccfb684261b5f48a1118b1e2a13d36dfab13"
+  dependencies = [
+   "aws-lc-sys",
+   "zeroize",
+-@@ -392,9 +392,9 @@ dependencies = [
++@@ -404,9 +404,9 @@
+  
+  [[package]]
+  name = "aws-lc-sys"
+--version = "0.42.0"
++-version = "0.45.0"
++-source = "registry+https://github.com/rust-lang/crates.io-index"
++-checksum = "9bff6c3b54fad79a2e60b8102caf565819711497c1f5f092f49508e2f5c31b27"
+ +version = "0.46.0"
+- source = "registry+https://github.com/rust-lang/crates.io-index"
+--checksum = "6d9ceb1da931507a12f4fccea479dccd00da1943e1b4ae72d8e502d707361444"
+++source = "registry+https://github.com/rust-lang/crates.io-index"
+ +checksum = "f1622d8446a2d4b2ce0c7eefc73dd43a99779028d5ee5c2dd8073a658ba8a2bc"
+  dependencies = [
+   "cc",
+   "cmake",
+-@@ -2259,7 +2259,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
++@@ -2274,7 +2274,7 @@
+  checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+  dependencies = [
+   "libc",
+@@ -35,7 +36,7 @@ index 4b817ca..5d73d46 100644
+  ]
+  
+  [[package]]
+-@@ -5987,7 +5987,7 @@ dependencies = [
++@@ -6041,7 +6041,7 @@
+   "errno",
+   "libc",
+   "linux-raw-sys 0.12.1",
+@@ -44,7 +45,7 @@ index 4b817ca..5d73d46 100644
+  ]
+  
+  [[package]]
+-@@ -6046,7 +6046,7 @@ dependencies = [
++@@ -6100,7 +6100,7 @@
+   "security-framework",
+   "security-framework-sys",
+   "webpki-root-certs",
+@@ -53,19 +54,20 @@ index 4b817ca..5d73d46 100644
+  ]
+  
+  [[package]]
+-@@ -6057,9 +6057,9 @@ checksum = "f87165f0995f63a9fbeea62b64d10b4d9d8e78ec6d7d51fb2125fda7bb36788f"
++@@ -6111,9 +6111,9 @@
+  
+  [[package]]
+  name = "rustls-webpki"
+--version = "0.103.13"
++-version = "0.103.15"
++-source = "registry+https://github.com/rust-lang/crates.io-index"
++-checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
+ +version = "0.103.16"
+- source = "registry+https://github.com/rust-lang/crates.io-index"
+--checksum = "61c429a8649f110dddef65e2a5ad240f747e85f7758a6bccc7e5777bd33f756e"
+++source = "registry+https://github.com/rust-lang/crates.io-index"
+ +checksum = "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281"
+  dependencies = [
+   "aws-lc-rs",
+   "ring",
+-@@ -7551,10 +7551,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
++@@ -7786,10 +7786,10 @@
+  checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+  dependencies = [
+   "fastrand",
+@@ -78,14 +80,15 @@ index 4b817ca..5d73d46 100644
+  ]
+  
+  [[package]]
+-@@ -8852,18 +8852,18 @@ dependencies = [
++@@ -9001,18 +9001,18 @@
+  
+  [[package]]
+  name = "webpki-root-certs"
+--version = "1.0.8"
++-version = "1.0.9"
++-source = "registry+https://github.com/rust-lang/crates.io-index"
++-checksum = "b96554aa2acc8ccdb7e1c9a58a7a68dd5d13bccc69cd124cb09406db612a1c9b"
+ +version = "1.0.10"
+- source = "registry+https://github.com/rust-lang/crates.io-index"
+--checksum = "0d46a5a140e6f7afeccd8eae97eff335163939eac8b929834875168b29b3d267"
+++source = "registry+https://github.com/rust-lang/crates.io-index"
+ +checksum = "58ec80e73fd8baf57bf0d9615554c75348bda990d6d5bbeab964dd068319fecb"
+  dependencies = [
+   "rustls-pki-types",
+@@ -93,10 +96,11 @@ index 4b817ca..5d73d46 100644
+  
+  [[package]]
+  name = "webpki-roots"
+--version = "1.0.8"
++-version = "1.0.9"
++-source = "registry+https://github.com/rust-lang/crates.io-index"
++-checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
+ +version = "1.0.10"
+- source = "registry+https://github.com/rust-lang/crates.io-index"
+--checksum = "bf85cb06032201fa7c6f829d7db5a7e5aa45bcc0655327713065f6f0576731bf"
+++source = "registry+https://github.com/rust-lang/crates.io-index"
+ +checksum = "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"
+  dependencies = [
+   "rustls-pki-types",

@@ -1,0 +1,9 @@
+these 2 derivations will be built:
+  /nix/store/42bmrfa86jw00dxanskkdn08667j8f4i-clash-verge-rev-unwrapped-2.5.10.drv
+  /nix/store/0ax3ygp185rgaz8jkalcl8ni259yylds-clash-verge-rev-2.5.10.drv
+these 2 paths will be fetched (750.4 KiB download, 5.1 MiB unpacked):
+  /nix/store/klbb7ybszkqc6xs2rkwljj4vsx5nyz0p-aws-lc-5.14.0-bin
+  /nix/store/p8k0nsm895dyj1ph0scdwax1sn6py8gb-aws-lc-5.14.0-dev
+copying path '/nix/store/klbb7ybszkqc6xs2rkwljj4vsx5nyz0p-aws-lc-5.14.0-bin' from 'https://mirrors.ustc.edu.cn/nix-channels/store'...
+copying path '/nix/store/p8k0nsm895dyj1ph0scdwax1sn6py8gb-aws-lc-5.14.0-dev' from 'https://mirrors.ustc.edu.cn/nix-channels/store'...
+building '/nix/store/42bmrfa86jw00dxanskkdn08667j8f4i-clash-verge-rev-unwrapped-2.5.10.drv'...
