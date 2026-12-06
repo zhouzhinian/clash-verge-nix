@@ -47,6 +47,12 @@ jobs:
       - name: Build
         run: nix build -L .#clash-verge-rev
 
+      # daemon 模式是异步推送，pin 之前必须等完整闭包就位，否则会报
+      # "Dependency <path> is absent ... Push the complete closure before pinning"。
+      # 这一步同时把 cache.nixos.org 里没有的运行时依赖（如 dbip-asn-lite）补上。
+      - name: Push runtime closure
+        run: nix path-info -r ./result | cachix push clash-verge-nix
+
       # 保护当前这一版，避免被 LRU GC 掉；同名 pin 的旧 revision 会被替换。
       - name: Pin current build
         run: cachix pin clash-verge-nix latest ./result
