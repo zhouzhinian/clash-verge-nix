@@ -1,33 +1,32 @@
 # clash-verge-nix
 
-本人是NixOS爱好者，这个flake纯粹是DEEPSEEK HARNESS自己做的。
+[![build-and-cache](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml/badge.svg)](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml)
+[![binary cache](https://img.shields.io/badge/cachix-clash--verge--nix-blue)](https://clash-verge-nix.cachix.org)
 
-把 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) 打包成一个可自行维护的 flake，附带与 nixpkgs 一致的 `programs.clash-verge` NixOS 模块。
+把 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) 打包成一个可自行维护的 flake，
+附带与 nixpkgs 同源的 `programs.clash-verge` NixOS 模块，并把构建产物推到自己维护的二进制缓存。
 
-存在的理由：nixpkgs 里的 `clash-verge-rev` 还停在 **2.5.2**，而
-[2.5.2 → 2.5.10 的 PR](https://github.com/NixOS/nixpkgs/pull/567454) 随原维护者退出（[#595497](https://github.com/NixOS/nixpkgs/pull/595497)）一起搁置了。这个仓库把那份适配工作接过来，跟着上游走。
+| 项目 | 版本 |
+| --- | --- |
+| clash-verge-rev | **2.5.10** |
+| clash-verge-service-ipc | 2.7.7 |
+| 核心（mihomo） | 跟随你系统的 nixpkgs |
+| 二进制缓存 | `https://clash-verge-nix.cachix.org` |
 
-当前版本：**2.5.10**（service: `clash-verge-service-ipc` 2.7.7）
+## 为什么有这个仓库
 
-## 用法
+nixpkgs 里的 `clash-verge-rev` 还停在 **2.5.2**，而
+[2.5.2 → 2.5.10 的 PR](https://github.com/NixOS/nixpkgs/pull/567454) 随原维护者退出（[#595497](https://github.com/NixOS/nixpkgs/pull/595497)）一起搁置了。
+这个仓库把那份适配工作接过来，自己跟着上游走。
 
-### 直接跑 / 构建
-
-```bash
-nix run   github:zhouzhinian/clash-verge-nix
-nix build github:zhouzhinian/clash-verge-nix#clash-verge-rev
-# 本仓库内：
-nix build .
-```
-
-### 作为你系统 flake 的输入（推荐）
+## 快速开始（NixOS，推荐）
 
 ```nix
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     clash-verge.url = "github:zhouzhinian/clash-verge-nix";
-    # 关键：让本 flake 用你系统的 nixpkgs，避免第二份 nixpkgs/重复闭包
+    # 可选：让本 flake 复用你系统的 nixpkgs，避免第二份 nixpkgs 依赖
     clash-verge.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -48,10 +47,91 @@ nix build .
 }
 ```
 
-`nixosModules.default` 会注册一个 overlay，使 `pkgs.clash-verge-rev` 指向本仓库的包，
-所以模块原有的 `package` 默认值自动生效；想换包时仍可显式 `package = ...` 覆盖。
+```bash
+sudo nixos-rebuild switch --flake /etc/nixos#you
+```
 
-### overlay 单独用
+模块会做这些事：
+
+- 注册 overlay，让 `pkgs.clash-verge-rev` 指向本仓库的包（`package` 默认值随之生效，想换包仍可显式覆盖）；
+- `serviceMode` 起 `clash-verge-service.service`，建立 `/run/clash-verge-service` 和共享的执行锁；
+- `tunMode` 通过 `security.wrappers` 给二进制加 `cap_net_admin` 等能力，并把
+  `networking.firewall.checkReversePath` 默认设为 `"loose"`（有 assertion 守卫）；
+- 自动挂上本仓库的 Cachix 缓存（`mkDefault`，可被自己的 `nix.settings` 覆盖）。
+
+## 二进制缓存
+
+CI（[`cache.yml`](.github/workflows/cache.yml)）在每次 push 到 main 时构建 x86_64-linux 的包，
+推到 `clash-verge-nix` 这个公开缓存并 `pin` 住最新一版。
+
+### 什么时候会命中
+
+缓存里的产物是 CI 用**本仓库 `flake.lock` 固定的 nixpkgs** 构建的，所以：
+
+| 你的用法 | 编译产物 | 两个 FOD（cargo vendor / pnpm） |
+| --- | --- | --- |
+| `nix run` / `nix build github:zhouzhinian/clash-verge-nix` | ✅ 命中，直接下载 | ✅ 命中 |
+| 模块里显式 `package = inputs.clash-verge.packages.${system}.default` | ✅ 命中 | ✅ 命中 |
+| 模块默认（overlay → 用**你的** nixpkgs 构建） | ❌ 自己编 | ✅ 命中 |
+
+原因：产物 drv 里带着 nixpkgs 的 stdenv、gtk、webkitgtk，nixpkgs rev 一变 drv 就变；
+而 vendor / pnpm 这些固定输出派生（FOD）是按内容寻址的，跨 nixpkgs 版本路径不变。
+换句话说——**即使缓存没命中，你也能省掉 700 次 crates.io 下载**。
+
+注意 `clash-verge.inputs.nixpkgs.follows = "nixpkgs"` 会把本 flake 的 nixpkgs 也换成你的，
+于是连 `packages.${system}.default` 都按你的 nixpkgs 构建，产物缓存一律不命中；
+它省的是 store 里的重复闭包，不是构建时间。两者按需取舍。
+
+想让系统构建也吃上产物缓存，不用 `follows` 并显式指定包即可（代价是 store 里多一份 gtk/webkit）：
+
+```nix
+programs.clash-verge.package = inputs.clash-verge.packages.${pkgs.stdenv.hostPlatform.system}.default;
+```
+
+### 手动挂载（不用模块的人）
+
+```bash
+cachix use clash-verge-nix
+```
+
+或者手写：
+
+```nix
+nix.settings.extra-substituters = [ "https://clash-verge-nix.cachix.org" ];
+nix.settings.extra-trusted-public-keys = [
+  "clash-verge-nix.cachix.org-1:g+AqiCs2ufjhX/u3EH82Zwxt29ie3k5eWuep/LFN7qc="
+];
+```
+
+### 自己编，怎么快一点
+
+上游 `Cargo.toml` 的 `[profile.release]` 是为性能不是为编译速度配的（`codegen-units = 1` +
+`lto = "thin"` + `debug = 1`），16 核实测 **24 分钟**（`buildPhase` 13m39s、`checkPhase` 9m37s），
+其中 checkPhase 跑的是 **0 个测试**。想快可以临时覆盖（注意：改了 drv，缓存随之失效）：
+
+```nix
+# nix/unwrapped.nix
+doCheck = false;                                  # 省掉那 9 分半
+env = {
+  OPENSSL_NO_VENDOR = 1;
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";     # 上游是 1，几乎串行
+  CARGO_PROFILE_RELEASE_LTO = "false";
+  CARGO_PROFILE_RELEASE_DEBUG = "false";
+};
+```
+
+## 其他用法
+
+```bash
+# 直接跑（走缓存，装起来是下载而不是编译）
+nix run   github:zhouzhinian/clash-verge-nix
+nix build github:zhouzhinian/clash-verge-nix#clash-verge-rev
+
+# 本仓库内
+nix build .
+```
+
+只想要 overlay，不用模块：
 
 ```nix
 nixpkgs.overlays = [ inputs.clash-verge.overlays.default ];
@@ -66,6 +146,7 @@ nix/unwrapped.nix         # tauri 前端 + rust 后端（pnpm + cargo 双哈希�
 nix/service.nix           # clash-verge-service-ipc（service mode 的守护进程）
 nix/module.nix            # programs.clash-verge NixOS 模块
 nix/patches/              # 对上游源码的补丁（见下）
+.github/workflows/cache.yml  # 构建 + 推 Cachix
 update.sh                 # 发新版后重新计算哈希的脚本
 ```
 
@@ -87,6 +168,9 @@ update.sh                 # 发新版后重新计算哈希的脚本
 脚本做的事：把 `version` 换成新值，把三处哈希置成 fake hash，依次 build 并从
 `hash mismatch ... got: sha256-...` 里取回真实哈希写回，最后完整 build 一次。
 
+推上去之后 CI 会自动构建新版本并更新缓存，不需要手动 `cachix push`。
+仓库需要配置 secret `CACHIX_AUTH_TOKEN`（[app.cachix.org](https://app.cachix.org/personal-auth-tokens)）。
+
 需要人工确认的点：
 
 1. `nix/service.nix` 里 `clash-verge-service-ipc` 的版本（独立仓库，有自己的 release）——
@@ -97,15 +181,11 @@ update.sh                 # 发新版后重新计算哈希的脚本
 
 ## 注意
 
-- 从源码构建（rust + pnpm），首次 build 需要访问 `github.com`、crates.io、npm registry。
-  这些是固定输出派生（FOD），会继承 `https_proxy` / `http_proxy`，所以先修好代理再跑：
-
-  ```bash
-  export HTTPS_PROXY=http://127.0.0.1:7897 HTTP_PROXY=http://127.0.0.1:7897
-  nix build .
-  ```
-
-  产物约几百 MB，编译时间按机器性能 10–40 分钟。
+- 从源码构建（rust + pnpm），首次需要访问 `github.com`、crates.io、npm registry。
+  这些是固定输出派生（FOD），会继承 `https_proxy` / `http_proxy`：
+  `export HTTPS_PROXY=http://127.0.0.1:7897 HTTP_PROXY=http://127.0.0.1:7897`。
+- vendor 那步会并发 5 路下载 700 个 crate，**单次读超时 10 秒**就整体失败（`Read timed out`）。
+  国内网络不稳时重跑即可，已完成的 FOD 会复用。
 - 若 nix 报 `Read-only file system`（多见于沙箱/CI 环境），把缓存目录指到可写处：
   `export XDG_CACHE_HOME=$PWD/.cache`。
 - `tunMode` 通过 `security.wrappers` 给二进制加 `cap_net_admin` 等能力，并要求
@@ -119,4 +199,3 @@ update.sh                 # 发新版后重新计算哈希的脚本
   的工作（原始 diff 和改动前的文件留在 `notes/` 里，便于对照与 rebase）。
 - 上游：[clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev)、
   [clash-verge-service-ipc](https://github.com/clash-verge-rev/clash-verge-service-ipc)。
-
