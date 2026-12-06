@@ -1,5 +1,7 @@
 # clash-verge-nix
 
+本人是NixOS爱好者，这个flake纯粹是DEEPSEEK HARNESS自己做的。
+
 把 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) 打包成一个可自行维护的 flake，附带与 nixpkgs 一致的 `programs.clash-verge` NixOS 模块。
 
 存在的理由：nixpkgs 里的 `clash-verge-rev` 还停在 **2.5.2**，而
