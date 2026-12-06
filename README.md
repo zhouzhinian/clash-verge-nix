@@ -26,7 +26,8 @@ nixpkgs 里的 `clash-verge-rev` 还停在 **2.5.2**，而
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     clash-verge.url = "github:zhouzhinian/clash-verge-nix";
-    # 可选：让本 flake 复用你系统的 nixpkgs，避免第二份 nixpkgs 依赖
+    # 可选：复用你系统的 nixpkgs（store 里少一份依赖闭包），
+    # 代价是产物缓存不命中、要自己编。详见下面「二进制缓存」一节。
     clash-verge.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -53,7 +54,9 @@ sudo nixos-rebuild switch --flake /etc/nixos#you
 
 模块会做这些事：
 
-- 注册 overlay，让 `pkgs.clash-verge-rev` 指向本仓库的包（`package` 默认值随之生效，想换包仍可显式覆盖）；
+- 默认使用本 flake 自己构建的包（`packages.${system}.default`），和 CI 推进缓存的是同一个
+  derivation，所以开箱即命中；想换包仍可显式 `programs.clash-verge.package = ...` 覆盖；
+- 注册了 overlay，`pkgs.clash-verge-rev` 也指向本仓库的包（跟随你系统的 nixpkgs 构建）；
 - `serviceMode` 起 `clash-verge-service.service`，建立 `/run/clash-verge-service` 和共享的执行锁；
 - `tunMode` 通过 `security.wrappers` 给二进制加 `cap_net_admin` 等能力，并把
   `networking.firewall.checkReversePath` 默认设为 `"loose"`（有 assertion 守卫）；
@@ -71,21 +74,22 @@ CI（[`cache.yml`](.github/workflows/cache.yml)）在每次 push 到 main 时构
 | 你的用法 | 编译产物 | 两个 FOD（cargo vendor / pnpm） |
 | --- | --- | --- |
 | `nix run` / `nix build github:zhouzhinian/clash-verge-nix` | ✅ 命中，直接下载 | ✅ 命中 |
-| 模块里显式 `package = inputs.clash-verge.packages.${system}.default` | ✅ 命中 | ✅ 命中 |
-| 模块默认（overlay → 用**你的** nixpkgs 构建） | ❌ 自己编 | ✅ 命中 |
+| **模块默认**（`programs.clash-verge.enable = true`） | ✅ 命中，直接下载 | ✅ 命中 |
+| 模块 + `clash-verge.inputs.nixpkgs.follows = "nixpkgs"` | ❌ 自己编 | ✅ 命中 |
+| 模块 + `programs.clash-verge.package = pkgs.clash-verge-rev` | ❌ 自己编 | ✅ 命中 |
+
+模块默认取的是本 flake 自己（`flake.lock` 里固定的 nixpkgs）构建的包，和 CI 推上去的是
+**同一个 derivation**，所以开箱即命中。后两行是你主动换成「跟随系统 nixpkgs」的写法——
+省一份 gtk/webkit 依赖闭包，代价是要自己编译。
 
 原因：产物 drv 里带着 nixpkgs 的 stdenv、gtk、webkitgtk，nixpkgs rev 一变 drv 就变；
 而 vendor / pnpm 这些固定输出派生（FOD）是按内容寻址的，跨 nixpkgs 版本路径不变。
-换句话说——**即使缓存没命中，你也能省掉 700 次 crates.io 下载**。
+换句话说——**即使产物没命中，你也能省掉 700 次 crates.io 下载**。
 
-注意 `clash-verge.inputs.nixpkgs.follows = "nixpkgs"` 会把本 flake 的 nixpkgs 也换成你的，
-于是连 `packages.${system}.default` 都按你的 nixpkgs 构建，产物缓存一律不命中；
-它省的是 store 里的重复闭包，不是构建时间。两者按需取舍。
-
-想让系统构建也吃上产物缓存，不用 `follows` 并显式指定包即可（代价是 store 里多一份 gtk/webkit）：
+想省闭包就显式换回系统那份（still 2.5.10，只是用你的 nixpkgs 编译）：
 
 ```nix
-programs.clash-verge.package = inputs.clash-verge.packages.${pkgs.stdenv.hostPlatform.system}.default;
+programs.clash-verge.package = pkgs.clash-verge-rev;
 ```
 
 ### 手动挂载（不用模块的人）
@@ -106,12 +110,11 @@ nix.settings.extra-trusted-public-keys = [
 ### 自己编，怎么快一点
 
 上游 `Cargo.toml` 的 `[profile.release]` 是为性能不是为编译速度配的（`codegen-units = 1` +
-`lto = "thin"` + `debug = 1`），16 核实测 **24 分钟**（`buildPhase` 13m39s、`checkPhase` 9m37s），
-其中 checkPhase 跑的是 **0 个测试**。想快可以临时覆盖（注意：改了 drv，缓存随之失效）：
+`lto = "thin"` + `debug = 1`）。本仓库已经关掉 `doCheck`（原本要白跑 9 分半、0 个测试），
+剩下的按需覆盖——注意改 drv 会让缓存失效：
 
 ```nix
 # nix/unwrapped.nix
-doCheck = false;                                  # 省掉那 9 分半
 env = {
   OPENSSL_NO_VENDOR = 1;
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";     # 上游是 1，几乎串行

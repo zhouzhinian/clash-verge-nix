@@ -54,6 +54,10 @@ rustPlatform.buildRustPackage {
     OPENSSL_NO_VENDOR = 1;
   };
 
+  # 上游没有有意义的测试：checkPhase 跑的是 0 个测试，却要再编译一遍测试目标，
+  # 本机 16 核实测 9 分 37 秒。直接跳过。
+  doCheck = false;
+
   postPatch = ''
     # We disable the option to try to use the bleeding-edge version of mihomo
     # If you need a newer version, you can override the mihomo input of the wrapped package
