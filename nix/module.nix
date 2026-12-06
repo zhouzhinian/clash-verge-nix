@@ -87,6 +87,16 @@
 
       networking.firewall.checkReversePath = lib.mkIf cfg.tunMode (lib.mkDefault "loose");
 
+      # 预编译产物：CI（.github/workflows/cache.yml）会把构建结果推到 Cachix，
+      # 命中缓存的系统直接下载，不必从源码编译（16 核约 24 分钟）。
+      # 只追加只读 substituter，不替换 cache.nixos.org；mkDefault 允许用户覆盖。
+      nix.settings.extra-substituters = lib.mkDefault [
+        "https://clash-verge-nix.cachix.org"
+      ];
+      nix.settings.extra-trusted-public-keys = lib.mkDefault [
+        "clash-verge-nix.cachix.org-1:g+AqiCs2ufjhX/u3EH82Zwxt29ie3k5eWuep/LFN7qc="
+      ];
+
       # The execution lock must also exist while only a Sidecar is running.
       systemd.tmpfiles.rules = [
         "d /run/clash-verge-service 0755 root root -"

@@ -1,0 +1,52 @@
+# 把 clash-verge-rev 构建出来并推到 Cachix，让用户「下载」而不是「编译」。
+#
+# 前置条件：仓库 Settings → Secrets and variables → Actions 里加
+#   CACHIX_AUTH_TOKEN = <https://app.cachix.org/personal-auth-tokens 里生成的 token>
+#
+# 缓存名：clash-verge-nix（公开 cache）
+# 公钥：  clash-verge-nix.cachix.org-1:g+AqiCs2ufjhX/u3EH82Zwxt29ie3k5eWuep/LFN7qc=
+#         （已写进 nix/module.nix，用了本模块的系统会自动挂上）
+name: build-and-cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # 只出 x86_64-linux；要 aarch64 得换 ubuntu-24.04-arm 或加 matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: cachix/cachix-action@v18
+        with:
+          name: clash-verge-nix
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # 默认 useDaemon: true —— 每个路径一建完就用 post-build hook 推，
+          # 所以 vendor / pnpm-deps 这些 FOD 会跟着进缓存，不必手动 push。
+          # 若哪天 runner 上 hook 不生效，改成 useDaemon: false 并在后面
+          # 追加一步：
+          #   nix build .#clash-verge-rev --no-link --print-out-paths | cachix push clash-verge-nix
+
+      # 注意：GitHub 的 runner 只有 4 核，而 2.5.10 在本机 16 核要 24 分钟，
+      # 其中 9 分半是 checkPhase —— 跑的还是 0 个测试。想压 CI 时间先在
+      # nix/unwrapped.nix 里加 doCheck = false（能省掉这 9 分半）。
+      - name: Build
+        run: nix build -L .#clash-verge-rev
+
+      # 保护当前这一版，避免被 LRU GC 掉；同名 pin 的旧 revision 会被替换。
+      - name: Pin current build
+        run: cachix pin clash-verge-nix latest ./result
