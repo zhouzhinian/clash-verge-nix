@@ -1,4 +1,5 @@
 # clash-verge-nix
+![主界面](docs/screenshot.png)
 
 [![build-and-cache](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml/badge.svg)](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml)
 [![binary cache](https://img.shields.io/badge/cachix-clash--verge--nix-blue)](https://clash-verge-nix.cachix.org)
