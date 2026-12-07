@@ -11,6 +11,10 @@ name: build-and-cache
 on:
   push:
     branches: [main]
+    # 纯文档改动不触发构建；真要构建就点 workflow_dispatch
+    paths-ignore:
+      - "**.md"
+      - "notes/**"
   workflow_dispatch:
 
 concurrency:
