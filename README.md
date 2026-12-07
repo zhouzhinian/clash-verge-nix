@@ -34,6 +34,7 @@ nixpkgs 里的 `clash-verge-rev` 还停在 **2.5.2**，而
   outputs = { self, nixpkgs, clash-verge, ... }: {
     nixosConfigurations.you = nixpkgs.lib.nixosSystem {
       modules = [
+        ./configuration.nix
         clash-verge.nixosModules.default
         {
           programs.clash-verge = {
