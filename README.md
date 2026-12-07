@@ -1,6 +1,8 @@
 # clash-verge-nix
 ![主界面](docs/screenshot.png)
 
+国内爱好者，初次安装可以移步我的另一个仓库：nixos，那个仓库我配置了适合国内网络环境的参数。
+
 [![build-and-cache](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml/badge.svg)](https://github.com/zhouzhinian/clash-verge-nix/actions/workflows/cache.yml)
 [![binary cache](https://img.shields.io/badge/cachix-clash--verge--nix-blue)](https://clash-verge-nix.cachix.org)
 
