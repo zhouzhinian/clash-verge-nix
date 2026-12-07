@@ -52,6 +52,16 @@ rustPlatform.buildRustPackage {
 
   env = {
     OPENSSL_NO_VENDOR = 1;
+
+    # 上游 Cargo.toml 的 [profile.release] 是「性能优先」配置：
+    #   codegen-units = 1  → 几乎串行编译（16 核只跑 2~3 核）
+    #   lto = "thin"       → 全程序优化，链接阶段很慢
+    #   debug = 1          → 生成调试信息，target/ 和产物体积都很大
+    # 打包场景按编译速度覆盖；产物最终还会被 stdenv 的 fixup 剥掉符号。
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+    CARGO_PROFILE_RELEASE_LTO = "false";
+    CARGO_PROFILE_RELEASE_DEBUG = "false";
+    CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO = "off";
   };
 
   # 上游没有有意义的测试：checkPhase 跑的是 0 个测试，却要再编译一遍测试目标，
