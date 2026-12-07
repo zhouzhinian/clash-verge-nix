@@ -107,21 +107,32 @@ nix.settings.extra-trusted-public-keys = [
 ];
 ```
 
-### 自己编，怎么快一点
+### 自己编要多久
 
-上游 `Cargo.toml` 的 `[profile.release]` 是为性能不是为编译速度配的（`codegen-units = 1` +
-`lto = "thin"` + `debug = 1`）。本仓库已经关掉 `doCheck`（原本要白跑 9 分半、0 个测试），
-剩下的按需覆盖——注意改 drv 会让缓存失效：
+上游 `Cargo.toml` 的 `[profile.release]` 是性能优先配置（`codegen-units = 1`、`lto = "thin"`、
+`debug = 1`）。本仓库在 `nix/unwrapped.nix` 里覆盖成了编译友好取值，并关掉了 `doCheck`
+（原本 `checkPhase` 要跑一遍 **0 个测试**、耗时 9 分半）：
 
 ```nix
-# nix/unwrapped.nix
 env = {
   OPENSSL_NO_VENDOR = 1;
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";     # 上游是 1，几乎串行
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";   # 上游是 1，几乎串行
   CARGO_PROFILE_RELEASE_LTO = "false";
   CARGO_PROFILE_RELEASE_DEBUG = "false";
+  CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO = "off";
 };
+doCheck = false;
 ```
+
+实测：
+
+| 配置 | 本机 16 核 | GitHub 4 核 |
+| --- | --- | --- |
+| 上游原始配置 | 24 分钟 | 42 分钟 |
+| 本仓库当前配置 | **5 分 50 秒** | **15 分 41 秒** |
+
+代价：二进制从 54 MB 涨到 75 MB（关掉 LTO 后跨模块优化变少）。想要上游那份运行时性能，
+把上面几个 `CARGO_PROFILE_RELEASE_*` 删掉即可——注意改 drv 会让缓存失效。
 
 ## 其他用法
 
