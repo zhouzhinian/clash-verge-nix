@@ -1,6 +1,7 @@
 {
   lib,
   mihomo,
+  rustPackages_1_100,
   callPackage,
   fetchFromGitHub,
   dbip-asn-lite,
@@ -14,26 +15,33 @@
 let
   pname = "clash-verge-rev";
   # Keep service version in sync with upstream's service release.
-  version = "2.5.10";
+  version = "2.6.0";
 
   src = fetchFromGitHub {
     owner = "clash-verge-rev";
     repo = "clash-verge-rev";
     tag = "v${version}";
-    hash = "sha256-H9thwAL/o2njnXai+KwbuuDV9ngInTphwgConpA5we8=";
+    hash = "sha256-1mSNH4RTxqrl8wBma1CXFsmXMcz2YpdKKdIFmktUfaM=";
   };
 
   cargoPatches = [
-    # TODO: drop once upstream ships rustls-webpki >= 0.103.16
+    # TODO: drop once upstream ships fixed webpki releases
     #  rustls-webpki 0.103.15 -> 0.103.16
-    #  webpki-root 1.0.9 -> 1.0.10
+    #  webpki-root-certs 1.0.9 -> 1.0.12
     ./patches/update-webpki.patch
+
+    # v2.6.0 上游 Cargo.toml 带了一个仅 macOS perf-harness 用的
+    # [patch.crates-io] git 依赖（tauri-plugin-wdio-webdriver），它在 Linux
+    # 上不会被 vendored（Cargo.lock 记为 [[patch.unused]]），会让 cargo-tauri
+    # 在 offline 模式下重新解析依赖时失败。这里只删掉 Cargo.toml 的 patch 段；
+    # Cargo.lock 里对应的 [[patch.unused]] 条目 cargo 会在构建时自行丢弃。
+    ./patches/drop-unused-wdio-patch.patch
   ];
 
   # `pnpm-lock.yaml` dependency tree / `Cargo.lock` vendor tree.
   # Regenerate with ../update.sh after bumping `version`.
-  pnpm-hash = "sha256-rvTs8Qsohg+SGrG7DLjDHxQ0+OSuTjaPNWXAiMIpPc4=";
-  vendor-hash = "sha256-gv8sp5lkZyRBc/NdiGDfQsyTk8zz4+j1f/YN3Vspsxs=";
+  pnpm-hash = "sha256-PJIkMOJ2M0XGiFfxM67+QYpIoLcv6hoYvvbblT8x0jw=";
+  vendor-hash = "sha256-LrySoWPX1XBRM/6wuULaz11VWcKvycbeNZcuwsO20fs=";
 
   service = callPackage ./service.nix {
     inherit
@@ -43,6 +51,8 @@ let
   };
 
   unwrapped = callPackage ./unwrapped.nix {
+    # v2.6.0 requires Rust 1.100, while the pinned nixpkgs default rustc is 1.99.1.
+    rustPlatform = rustPackages_1_100.rustPlatform;
     inherit
       pname
       version

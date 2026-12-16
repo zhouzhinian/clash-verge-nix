@@ -1,4 +1,5 @@
 diff --git a/src/execution.rs b/src/execution.rs
+index c3a241d..5de2e67 100644
 --- a/src/execution.rs
 +++ b/src/execution.rs
 @@ -148,7 +148,9 @@ fn process_has_exited(pid: u32) -> bool {
@@ -13,7 +14,7 @@ diff --git a/src/execution.rs b/src/execution.rs
      #[cfg(windows)]
      let root = {
 @@ -164,7 +166,9 @@ fn coordination_path() -> Result<PathBuf> {
-     // Both channels may keep idle helpers, but core execution is shared.
+     // Core execution is exclusive system-wide between the Service and any Sidecar.
      #[cfg(feature = "test")]
      let name = "clash-verge-service.core-execution-test.lock";
 -    #[cfg(not(feature = "test"))]

@@ -1,27 +1,41 @@
 diff --git a/src/core/installation.rs b/src/core/installation.rs
-index 9362e89..072a949 100644
+index a7c5e24..7c34d79 100644
 --- a/src/core/installation.rs
 +++ b/src/core/installation.rs
-@@ -61,3 +60,0 @@ fn inspect_core(directory: &Path, required: &CoreRequirement) -> CoreAvailabilit
+@@ -60,11 +60,8 @@ fn inspect_core(directory: &Path, required: &CoreRequirement) -> CoreAvailabilit
+         };
+     }
+     let requested = directory.join(&required.name);
 -    if matches!(std::fs::symlink_metadata(&requested), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
 -        return CoreAvailability::Missing;
 -    }
-@@ -65 +62 @@ fn inspect_core(directory: &Path, required: &CoreRequirement) -> CoreAvailabilit
+     let result = (|| -> anyhow::Result<CoreAvailability> {
 -        let approved = approved_core_copy(directory, &requested)?;
 +        let approved = crate::core::runtime_generation::packaged_core(&requested)?;
+         require_trusted_core_location(&approved)?;
+         if let Some(expected) = &required.sha256 {
+             anyhow::ensure!(
 diff --git a/src/core/runtime_generation/assets.rs b/src/core/runtime_generation/assets.rs
-index 4b879b4..8d7d1e3 100644
+index d1386e8..531667a 100644
 --- a/src/core/runtime_generation/assets.rs
 +++ b/src/core/runtime_generation/assets.rs
-@@ -405,3 +404,0 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+@@ -425,26 +425,39 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+     if !client_path.is_absolute() {
+         return Err(invalid_asset("core path must be absolute"));
+     }
 -    let source = std::fs::canonicalize(client_path)
 -        .map_err(|error| invalid_asset(format!("failed to canonicalize core: {error}")))?;
 -    let requested = canonical_regular_file(&source, "core")?;
-@@ -409,0 +407,3 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+     // Integration tests stage cores in temporary directories that no installer has approved.
+     if cfg!(feature = "test") {
 +        let source = std::fs::canonicalize(client_path)
 +            .map_err(|error| invalid_asset(format!("failed to canonicalize core: {error}")))?;
 +        let requested = canonical_regular_file(&source, "core")?;
-@@ -415,7 +415 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+         return Ok(ResolvedCore {
+             executable: requested.clone(),
+             requested,
+         });
+     }
 -    let executable = approved_core_copy(
 -        &crate::core::paths::service_paths()
 -            .map_err(|error| untrusted(error.to_string()))?
@@ -30,7 +44,8 @@ index 4b879b4..8d7d1e3 100644
 -        client_path,
 -    )?;
 +    let executable = packaged_core(client_path)?;
-@@ -424 +418,20 @@ pub(crate) fn validate_core_path(core_path: &str) -> Result<ResolvedCore, Servic
+     // Recheck the approved location in case its permissions changed after installation.
+     require_trusted_core_location(&executable)?;
 -    Ok(ResolvedCore { requested, executable })
 +    Ok(ResolvedCore {
 +        requested: executable.clone(),
@@ -52,18 +67,30 @@ index 4b879b4..8d7d1e3 100644
 +        return Err(untrusted(format!("unsupported core name {name:?}")));
 +    }
 +    canonical_regular_file(Path::new("@mihomo@"), "packaged core")
+ }
+ 
+ /// Looks up the approved copy by file name without trusting the client directory.
 diff --git a/src/core/runtime_generation/mod.rs b/src/core/runtime_generation/mod.rs
-index 1b35df7..445f298 100644
+index 61204d4..d4423b6 100644
 --- a/src/core/runtime_generation/mod.rs
 +++ b/src/core/runtime_generation/mod.rs
-@@ -9 +9 @@ mod staging;
--pub(crate) use assets::{PreparedRuntime, approved_core_copy, prepare_runtime, validate_core_path};
-+pub(crate) use assets::{PreparedRuntime, approved_core_copy, packaged_core, prepare_runtime, validate_core_path};
+@@ -8,7 +8,7 @@ mod source;
+ mod staging;
+ 
+ pub(crate) use assets::{
+-    PreparedRuntime, approved_core_copy, prepare_owner_ipc_directory, prepare_runtime, validate_core_path,
++    PreparedRuntime, approved_core_copy, packaged_core, prepare_owner_ipc_directory, prepare_runtime, validate_core_path,
+ };
+ pub(crate) use readback::read_runtime_file;
+ pub(crate) use staging::stage_runtime;
 diff --git a/src/core/trusted_core_location.rs b/src/core/trusted_core_location.rs
-index 1b2b52f..c3a0c42 100644
+index 506603f..dd9537e 100644
 --- a/src/core/trusted_core_location.rs
 +++ b/src/core/trusted_core_location.rs
-@@ -93 +93,6 @@ fn require_root_owned_chain(canonical: &Path, stop_after: Option<&Path>) -> Resu
+@@ -90,7 +90,12 @@ fn require_root_owned_chain(canonical: &Path, stop_after: Option<&Path>) -> Resu
+         if metadata.uid() != 0 {
+             return Err(untrusted(format!("core path {component:?} is not owned by root")));
+         }
 -        if metadata.mode() & 0o022 != 0 {
 +        // Nix permits builders to add store entries, but the sticky bit prevents
 +        // them from replacing the root-owned entry containing the packaged core.
@@ -71,11 +98,17 @@ index 1b2b52f..c3a0c42 100644
 +            && metadata.mode() & 0o1000 != 0
 +            && metadata.mode() & 0o002 == 0;
 +        if metadata.mode() & 0o022 != 0 && !protected_nix_store {
+             return Err(untrusted(format!(
+                 "core path {component:?} is writable by group or other"
+             )));
 diff --git a/tests/test_owner_lifecycle.rs b/tests/test_owner_lifecycle.rs
-index ff1646b..624129e 100644
+index dbe1a49..2ec69b8 100644
 --- a/tests/test_owner_lifecycle.rs
 +++ b/tests/test_owner_lifecycle.rs
-@@ -122,15 +122,7 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
+@@ -119,21 +119,13 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
+     use clash_verge_service_ipc::execution::reserve_sidecar;
+     use clash_verge_service_ipc::{CoreAvailability, CoreRequirement, inspect_installation};
+     let server = start_server().await?;
 -    let name = format!("verge-mihomo-alpha{}", std::env::consts::EXE_SUFFIX);
 -    let directory = clash_verge_service_ipc::service_paths()?.core_dir();
 -    std::fs::create_dir_all(&directory)?;
@@ -98,9 +131,18 @@ index ff1646b..624129e 100644
 +            "@mihomo@",
 +        ))?),
 +    };
-@@ -144,5 +135,0 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
+     let status = inspect_installation(&[requirement.clone()]).await?;
+     assert!(status.satisfies(&[requirement.clone()]));
+     assert!(status.service_sha256.is_empty());
+@@ -141,11 +133,6 @@ async fn installation_query_reports_global_occupancy_and_guards_handoff() -> Res
+     let status = inspect_installation(&[requirement.clone()]).await?;
+     assert_eq!(status.cores[0].availability, CoreAvailability::DigestMismatch);
+     assert!(!status.satisfies(&[requirement]));
 -    if let Some(previous) = previous {
 -        std::fs::write(&core, previous)?;
 -    } else {
 -        std::fs::remove_file(&core)?;
 -    }
+ 
+     let credentials = common::owner_credentials();
+     let (_, session) = start(&credentials, &"aa".repeat(32)).await?;

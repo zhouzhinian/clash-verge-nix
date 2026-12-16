@@ -10,13 +10,13 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "clash-verge-service-ipc";
-  version = "2.7.7";
+  version = "2.8.2";
 
   src = fetchFromGitHub {
     owner = "clash-verge-rev";
     repo = "clash-verge-service-ipc";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-2mkvc3VCozp/rpIYmb6QnAfsvJ7M97gEbT12bXFUVk4=";
+    hash = "sha256-lWMwjRV0MbkcHgmoSVtBfzDldVJ50ClvSUfu9G8HeRg=";
   };
 
   patches = [
@@ -30,11 +30,16 @@ rustPlatform.buildRustPackage (finalAttrs: {
     ./patches/patch-systemd-runtime-dir.patch
   ];
 
-  cargoHash = "sha256-RhltLzbWX4K1nAGn9W808yoUF2qwCQPqZg2k5v9Ceag=";
+  cargoHash = "sha256-37TvoT/Dko5D6ol+5bB4dtTkpzn43zZR9P9BcGAdI3A=";
 
   buildFeatures = [
     "standalone"
   ];
+
+  # 2.8.2 新增的集成测试需要真实的多用户环境（chown 成其它 uid）和
+  # 预先存在的 /run/clash-verge-service 目录，这两者在 Nix 构建沙箱里都不存在，
+  # 因此跳过 checkPhase（编译已在 build 阶段验证）。
+  doCheck = false;
 
   nativeCheckInputs = [
     procps

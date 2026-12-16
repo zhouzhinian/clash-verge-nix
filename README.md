@@ -11,8 +11,8 @@
 
 | 项目 | 版本 |
 | --- | --- |
-| clash-verge-rev | **2.5.10** |
-| clash-verge-service-ipc | 2.7.7 |
+| clash-verge-rev | **2.6.0** |
+| clash-verge-service-ipc | 2.8.2 |
 | 核心（mihomo） | 跟随你系统的 nixpkgs |
 | 二进制缓存 | `https://clash-verge-nix.cachix.org` |
 
@@ -90,7 +90,7 @@ CI（[`cache.yml`](.github/workflows/cache.yml)）在每次 push 到 main 时构
 而 vendor / pnpm 这些固定输出派生（FOD）是按内容寻址的，跨 nixpkgs 版本路径不变。
 换句话说——**即使产物没命中，你也能省掉 700 次 crates.io 下载**。
 
-想省闭包就显式换回系统那份（still 2.5.10，只是用你的 nixpkgs 编译）：
+想省闭包就显式换回系统那份（still 2.6.0，只是用你的 nixpkgs 编译）：
 
 ```nix
 programs.clash-verge.package = pkgs.clash-verge-rev;
